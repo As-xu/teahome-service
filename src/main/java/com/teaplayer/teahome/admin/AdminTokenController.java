@@ -63,6 +63,7 @@ public class AdminTokenController {
     public String create(@RequestParam("label") String label,
                          @RequestParam(value = "read", defaultValue = "false") boolean read,
                          @RequestParam(value = "admin", defaultValue = "false") boolean admin,
+                         @RequestParam(value = "download", defaultValue = "false") boolean download,
                          @RequestParam(value = "expiresDays", defaultValue = "0") int expiresDays,
                          HttpServletRequest request, RedirectAttributes redirect) {
         AdminSessionInfo session = AdminModelAdvice.requireWriter(request);
@@ -73,6 +74,9 @@ public class AdminTokenController {
         }
         if (admin) {
             scopes.add("admin");
+        }
+        if (download) {
+            scopes.add("download");
         }
         if (scopes.isEmpty()) {
             return "redirect:/admin/tokens?error=" + enc("至少选择一个 scope");

@@ -34,6 +34,11 @@ teahome:
     bootstrap: ${TEAHOME_BOOTSTRAP_TOKEN:}
   image:
     dir: ${TEAHOME_IMAGE_DIR:/data/images}
+  download:
+    dir: ${TEAHOME_DOWNLOAD_DIR:/data/downloads}
+    worker-enabled: ${TEAHOME_DOWNLOAD_WORKER:false}
+    ffmpeg-path: ${TEAHOME_FFMPEG_PATH:ffmpeg}
+    ffprobe-path: ${TEAHOME_FFPROBE_PATH:ffprobe}
   crawl:
     enabled: ${TEAHOME_CRAWL_ENABLED:true}
     ttl-days: ${TEAHOME_TTL_DAYS:8}

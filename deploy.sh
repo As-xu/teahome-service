@@ -13,6 +13,11 @@ fi
 sudo docker compose --env-file "$ENVF" config -q
 "${GIT[@]}" -c http.proxy= -c https.proxy= pull --ff-only
 
+# 远程下载 worker 与 API 共享下载目录；API 只读挂载，worker 负责写删。
+sudo mkdir -p /opt/teahome/downloads
+sudo chown 10001:10001 /opt/teahome/downloads
+sudo chmod 700 /opt/teahome/downloads
+
 SHA=$("${GIT[@]}" rev-parse --short HEAD)
 grep -q '^API_TAG=' "$ENVF" || echo 'API_TAG=' >> "$ENVF"
 sed -i "s/^API_TAG=.*/API_TAG=$SHA/" "$ENVF"

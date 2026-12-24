@@ -29,7 +29,15 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<Map<String, Object>> api(ApiException e, HttpServletRequest request) {
-        return build(e.status(), e.code(), e.getMessage(), e.retryAfterMs(), request);
+        ResponseEntity<Map<String, Object>> response =
+                build(e.status(), e.code(), e.getMessage(), e.retryAfterMs(), request);
+        if (e.headers().isEmpty()) {
+            return response;
+        }
+        ResponseEntity.BodyBuilder builder = ResponseEntity.status(e.status())
+                .headers(response.getHeaders());
+        e.headers().forEach(builder::header);
+        return builder.body(response.getBody());
     }
 
     @ExceptionHandler({
@@ -95,10 +103,12 @@ public class ApiExceptionHandler {
     private ResponseEntity<Map<String, Object>> build(int status, String code, String message,
                                                       Long retryAfterMs, HttpServletRequest request) {
         String requestId = requestId(request);
+        boolean retryable = status == 429 || status == 500 || status == 502 || status == 503 || status == 507;
         Map<String, Object> body = Map.of(
                 "error", Map.of(
                         "code", code,
                         "message", message == null ? "" : message,
+                        "retryable", retryable,
                         "requestId", requestId,
                         "serverTime", OffsetDateTime.now(ZONE).toString()),
                 "retryAfterMs", retryAfterMs == null ? 0 : retryAfterMs);

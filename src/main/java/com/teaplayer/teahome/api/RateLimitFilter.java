@@ -40,7 +40,33 @@ public class RateLimitFilter extends OncePerRequestFilter {
         String bucket;
         int limit;
         long periodMs;
-        if (path.startsWith("/v1/search")) {
+        String method = request.getMethod();
+        if (path.equals("/v1/download/jobs") && "POST".equalsIgnoreCase(method)) {
+            bucket = "dl_create";
+            limit = config.intValue("api.rate_limit_download_create_per_min", 10);
+            periodMs = 60_000L;
+        } else if (path.equals("/v1/download/jobs") && "GET".equalsIgnoreCase(method)) {
+            bucket = "dl_list";
+            limit = 120;
+            periodMs = 60_000L;
+        } else if (path.startsWith("/v1/download/capabilities")
+                || (path.matches("^/v1/download/jobs/[^/]+$") && !"DELETE".equalsIgnoreCase(method))) {
+            bucket = "dl_detail";
+            limit = 60;
+            periodMs = 60_000L;
+        } else if (path.endsWith("/file")) {
+            bucket = "dl_file";
+            limit = "HEAD".equalsIgnoreCase(method) ? 120 : 60;
+            periodMs = 60_000L;
+        } else if (path.matches("^/v1/download/jobs/[^/]+/(cancel|retry|ack)$")) {
+            bucket = "dl_action";
+            limit = 30;
+            periodMs = 60_000L;
+        } else if (path.matches("^/v1/download/jobs/[^/]+$") && "DELETE".equalsIgnoreCase(method)) {
+            bucket = "dl_delete";
+            limit = 20;
+            periodMs = 60_000L;
+        } else if (path.startsWith("/v1/search")) {
             bucket = "search";
             limit = config.intValue("api.rate_limit_search_per_sec", 2);
             periodMs = 1_000L;
@@ -84,7 +110,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         response.setHeader("Retry-After", Long.toString(Math.max(1L, (periodMs + 999L) / 1000L)));
         response.setHeader("Cache-Control", "no-store");
         response.getWriter().write("""
-                {"error":{"code":"rate_limited","message":"请求过于频繁","requestId":"%s","serverTime":"%s"},"retryAfterMs":%d}
+                {"error":{"code":"rate_limited","message":"请求过于频繁","retryable":true,"requestId":"%s","serverTime":"%s"},"retryAfterMs":%d}
                 """.formatted(requestId == null ? "-" : requestId,
                 java.time.OffsetDateTime.now(java.time.ZoneId.of("Asia/Shanghai")), retryAfterMs));
     }

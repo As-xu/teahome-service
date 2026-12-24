@@ -20,6 +20,6 @@ public record TokenPrincipal(
         return "active".equals(status)
                 && revokedAt == null
                 && (expiresAt == null || expiresAt.isAfter(now))
-                && (hasScope("read") || hasScope("admin"));
+                && (hasScope("read") || hasScope("admin") || hasScope("download"));
     }
 }

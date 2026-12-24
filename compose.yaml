@@ -63,6 +63,7 @@ services:
       TEAHOME_BOOTSTRAP_TOKEN_FILE: /run/secrets/bootstrap_token
       TEAHOME_CRAWL_ENABLED: "false"
       TEAHOME_SCHEDULING_ENABLED: "false"
+      TEAHOME_DOWNLOAD_WORKER: "false"
       TZ: UTC
       JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=65 -XX:+UseSerialGC -XX:-UsePerfData"
     secrets: [db_app, bootstrap_token]
@@ -70,6 +71,7 @@ services:
       - "192.168.5.156:18080:8080"
     volumes:
       - /opt/teahome/images:/data/images
+      - /opt/teahome/downloads:/data/downloads:ro
     read_only: true
     tmpfs: ["/tmp:size=64m,mode=1777"]
     cap_drop: [ALL]
@@ -148,6 +150,37 @@ services:
       timeout: 5s
       retries: 6
       start_period: 30s
+
+  teahome-downloader:
+    image: teahome-service:${API_TAG:-dev}
+    restart: unless-stopped
+    depends_on:
+      teahome-db:
+        condition: service_healthy
+    env_file: /opt/teahome/env/.env
+    environment:
+      TEAHOME_ROLE: downloader
+      SPRING_FLYWAY_ENABLED: "false"
+      TEAHOME_DB_USER: teahome_app
+      TEAHOME_DB_PASSWORD_FILE: /run/secrets/db_app
+      TEAHOME_CRAWL_ENABLED: "false"
+      TEAHOME_SCHEDULING_ENABLED: "true"
+      TEAHOME_OPS_SCHEDULED: "false"
+      TEAHOME_DOWNLOAD_WORKER: "true"
+      TEAHOME_HIKARI_LEAK_MS: "0"
+      TZ: UTC
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=70 -XX:+UseSerialGC -XX:-UsePerfData"
+    secrets: [db_app]
+    command: ["--spring.main.web-application-type=none"]
+    volumes:
+      - /opt/teahome/downloads:/data/downloads
+    read_only: true
+    tmpfs: ["/tmp:size=1g,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 256
+    mem_limit: 1g
+    cpus: "2.0"
 
   teahome-crawl:
     image: teahome-service:${API_TAG:-dev}

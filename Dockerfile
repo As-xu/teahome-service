@@ -7,7 +7,8 @@ COPY src ./src
 RUN mvn -B -q -DskipTests package
 
 FROM eclipse-temurin:21-jre-alpine
-RUN addgroup -g 10001 app && adduser -D -u 10001 -G app app
+RUN apk add --no-cache ffmpeg \
+    && addgroup -g 10001 app && adduser -D -u 10001 -G app app
 WORKDIR /app
 COPY --from=build /src/target/*.jar /app/app.jar
 COPY deploy/docker/entrypoint.sh /app/entrypoint.sh
