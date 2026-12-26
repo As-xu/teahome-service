@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class SchemaVersionProvider {
 
-    static final String CURRENT_SCHEMA_VERSION = "14";
+    static final String CURRENT_SCHEMA_VERSION = "15";
 
     private final JdbcClient jdbc;
 
