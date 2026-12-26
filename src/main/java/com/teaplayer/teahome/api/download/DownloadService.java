@@ -189,10 +189,10 @@ public class DownloadService {
         long globalUsed = repo.sumReservedAndFile();
         long tokenUsed = repo.sumReservedAndFile(principal.id());
         if (globalUsed + maxFileBytes > globalMax || tokenUsed + maxFileBytes > tokenMax) {
-            throw new ApiException(507, "E_DL_DISK_FULL", "服务器下载空间不足，请稍后再试", 30_000L);
+            throw new ApiException(507, "E_DL_DISK_FULL", "服务器存储空间或下载配额不足，请稍后再试", 30_000L);
         }
         if (!hasFreeSpace(maxFileBytes)) {
-            throw new ApiException(507, "E_DL_DISK_FULL", "服务器下载空间不足，请稍后再试", 30_000L);
+            throw new ApiException(507, "E_DL_DISK_FULL", "服务器存储空间或下载配额不足，请稍后再试", 30_000L);
         }
 
         UUID id = UUID.randomUUID();
@@ -309,7 +309,7 @@ public class DownloadService {
         long tokenUsed = repo.sumReservedAndFile(principal.id()) - oldContribution;
         if (globalUsed + maxFileBytes > globalMax || tokenUsed + maxFileBytes > tokenMax
                 || !hasFreeSpace(maxFileBytes)) {
-            throw new ApiException(507, "E_DL_DISK_FULL", "服务器下载空间不足，请稍后再试", 30_000L);
+            throw new ApiException(507, "E_DL_DISK_FULL", "服务器存储空间或下载配额不足，请稍后再试", 30_000L);
         }
         Optional<DownloadRepository.JobRow> updated = repo.retry(principal.id(), row.id(), maxRetries, maxFileBytes);
         if (updated.isEmpty()) {
