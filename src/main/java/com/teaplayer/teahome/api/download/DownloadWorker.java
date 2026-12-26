@@ -140,9 +140,9 @@ public class DownloadWorker {
             }
             int maxConcurrent = config.intValue("download.max_concurrent_jobs", 2);
             int maxRunningPerToken = config.intValue("download.max_running_jobs_per_token", 1);
-            long maxFileBytes = config.longValue("download.max_file_bytes", 8_589_934_592L);
-            long globalQuota = config.longValue("download.disk_quota_bytes", 53_687_091_200L);
-            long tokenQuota = config.longValue("download.max_disk_bytes_per_token", 25_769_803_776L);
+            long maxFileBytes = config.longValue("download.max_file_bytes", DownloadService.DEFAULT_MAX_FILE_BYTES);
+            long globalQuota = config.longValue("download.disk_quota_bytes", DownloadService.DEFAULT_GLOBAL_DISK_QUOTA);
+            long tokenQuota = config.longValue("download.max_disk_bytes_per_token", DownloadService.DEFAULT_TOKEN_DISK_QUOTA);
             while (running.size() < maxConcurrent) {
                 var claimed = repo.claim(workerId, maxConcurrent, maxRunningPerToken,
                         maxFileBytes, globalQuota, tokenQuota);

@@ -46,6 +46,12 @@ public class DownloadService {
             "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$");
     private static final Pattern SAFE_CHARS = Pattern.compile("[^\\p{L}\\p{N}._()\\-\\[\\] ]+");
     private static final long HEARTBEAT_STALE_SECONDS = 60L;
+    /** 单任务默认文件上限（8 GiB）。 */
+    static final long DEFAULT_MAX_FILE_BYTES = 8_589_934_592L;
+    /** 全局磁盘配额默认值（64 GiB）：允许 2 条并发任务各预占 16 GiB 后仍有空间。 */
+    static final long DEFAULT_GLOBAL_DISK_QUOTA = 68_719_476_736L;
+    /** 单 token 磁盘配额默认值（40 GiB）：运行中任务 16 GiB + 排队任务 8 GiB 可同时成立（B3）。 */
+    static final long DEFAULT_TOKEN_DISK_QUOTA = 42_949_672_960L;
 
     private final DownloadRepository repo;
     private final ConfigService config;
@@ -116,13 +122,13 @@ public class DownloadService {
                 canCreate,
                 "download",
                 formats,
-                config.longValue("download.max_file_bytes", 8_589_934_592L),
+                config.longValue("download.max_file_bytes", DEFAULT_MAX_FILE_BYTES),
                 config.intValue("download.max_duration_seconds", 14_400),
                 config.intValue("download.max_segments", 20_000),
                 config.intValue("download.max_concurrent_jobs", 2),
                 config.intValue("download.max_running_jobs_per_token", 1),
                 config.intValue("download.max_active_jobs_per_token", 3),
-                config.longValue("download.max_disk_bytes_per_token", 25_769_803_776L),
+                config.longValue("download.max_disk_bytes_per_token", DEFAULT_TOKEN_DISK_QUOTA),
                 config.intValue("download.max_retries", 3),
                 config.intValue("download.ttl_hours", 168),
                 config.intValue("download.max_file_streams_global", 8),
@@ -183,12 +189,13 @@ public class DownloadService {
             throw new ApiException(429, "E_DL_QUEUE_FULL", "服务器下载队列已满，请稍后再试", 5000L);
         }
 
-        long maxFileBytes = config.longValue("download.max_file_bytes", 8_589_934_592L);
-        long globalMax = config.longValue("download.disk_quota_bytes", 53_687_091_200L);
-        long tokenMax = config.longValue("download.max_disk_bytes_per_token", 25_769_803_776L);
+        long maxFileBytes = config.longValue("download.max_file_bytes", DEFAULT_MAX_FILE_BYTES);
+        long globalMax = config.longValue("download.disk_quota_bytes", DEFAULT_GLOBAL_DISK_QUOTA);
+        long tokenMax = config.longValue("download.max_disk_bytes_per_token", DEFAULT_TOKEN_DISK_QUOTA);
         long globalUsed = repo.sumReservedAndFile();
         long tokenUsed = repo.sumReservedAndFile(principal.id());
-        if (globalUsed + maxFileBytes > globalMax || tokenUsed + maxFileBytes > tokenMax) {
+        if (!withinDiskQuota(globalUsed, maxFileBytes, globalMax)
+                || !withinDiskQuota(tokenUsed, maxFileBytes, tokenMax)) {
             throw new ApiException(507, "E_DL_DISK_FULL", "服务器存储空间或下载配额不足，请稍后再试", 30_000L);
         }
         if (!hasFreeSpace(maxFileBytes)) {
@@ -301,13 +308,14 @@ public class DownloadService {
         if (active >= maxActive) {
             throw new ApiException(429, "E_DL_QUEUE_FULL", "服务器下载队列已满，请稍后再试", 5000L);
         }
-        long maxFileBytes = config.longValue("download.max_file_bytes", 8_589_934_592L);
-        long globalMax = config.longValue("download.disk_quota_bytes", 53_687_091_200L);
-        long tokenMax = config.longValue("download.max_disk_bytes_per_token", 25_769_803_776L);
+        long maxFileBytes = config.longValue("download.max_file_bytes", DEFAULT_MAX_FILE_BYTES);
+        long globalMax = config.longValue("download.disk_quota_bytes", DEFAULT_GLOBAL_DISK_QUOTA);
+        long tokenMax = config.longValue("download.max_disk_bytes_per_token", DEFAULT_TOKEN_DISK_QUOTA);
         long oldContribution = row.reservedBytes() + row.fileSize();
         long globalUsed = repo.sumReservedAndFile() - oldContribution;
         long tokenUsed = repo.sumReservedAndFile(principal.id()) - oldContribution;
-        if (globalUsed + maxFileBytes > globalMax || tokenUsed + maxFileBytes > tokenMax
+        if (!withinDiskQuota(globalUsed, maxFileBytes, globalMax)
+                || !withinDiskQuota(tokenUsed, maxFileBytes, tokenMax)
                 || !hasFreeSpace(maxFileBytes)) {
             throw new ApiException(507, "E_DL_DISK_FULL", "服务器存储空间或下载配额不足，请稍后再试", 30_000L);
         }
@@ -727,6 +735,14 @@ public class DownloadService {
     private static boolean isActive(String status) {
         return "queued".equals(status) || "resolving".equals(status)
                 || "downloading".equals(status) || "merging".equals(status);
+    }
+
+    /**
+     * 创建/重试时的磁盘配额判定：已有占用 + 本次预占（max_file_bytes）是否不超过上限。
+     * 用减法写法避免大数相加溢出，并保证「恰好等于上限」允许通过。
+     */
+    static boolean withinDiskQuota(long used, long reserve, long limit) {
+        return reserve <= limit - used;
     }
 
     private DownloadDtos.Job toDto(DownloadRepository.JobRow r) {
