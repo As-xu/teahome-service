@@ -82,7 +82,8 @@ public class DownloadService {
             String itemId,
             String coverUrl,
             String sourceHost,
-            String fileName) {
+            String fileName,
+            Map<String, String> requestHeaders) {
     }
 
     private record Heartbeat(OffsetDateTime at, String workerId, boolean ffmpeg, boolean ffprobe,
@@ -208,7 +209,8 @@ public class DownloadService {
                 v.sourceHost(), v.title(), v.lineName(), v.episodeName(), v.sourceId(), v.itemId(),
                 v.coverUrl(), "queued", null, false, false, null,
                 0, 0, 0, 0, maxFileBytes, v.fileName(), "", 0, 0, "", null, null, false,
-                0, 0, null, null, 0, null, null, null, null, null, null, null, null);
+                0, 0, null, null, 0, null, null, null, null, null, null, null, null,
+                DownloadRequestHeaders.toJson(v.requestHeaders()));
         repo.insert(row);
         DownloadRepository.JobRow created = repo.findVisible(principal.id(), id)
                 .orElseThrow(() -> new ApiException(500, "internal_error", "任务创建失败"));
@@ -604,8 +606,14 @@ public class DownloadService {
             throw new ApiException(400, "E_DL_URL_BLOCKED", "链接主机不被允许");
         }
         String fileName = safeFileName(title);
+        Map<String, String> headers;
+        try {
+            headers = DownloadRequestHeaders.normalize(body.headers());
+        } catch (IllegalArgumentException e) {
+            throw new ApiException(400, "E_DL_BAD_REQUEST", e.getMessage());
+        }
         return new Validated(clientJobId, playlistUrl, title, lineName, episodeName, sourceId, itemId,
-                coverUrl, lowerHost, fileName);
+                coverUrl, lowerHost, fileName, headers);
     }
 
     private static URI parseUri(String value, String field) {
@@ -690,7 +698,9 @@ public class DownloadService {
                 + "\"episodeName\":" + json(v.episodeName()) + ","
                 + "\"sourceId\":" + json(v.sourceId()) + ","
                 + "\"itemId\":" + json(v.itemId()) + ","
-                + "\"coverUrl\":" + (v.coverUrl() == null ? "null" : json(v.coverUrl()))
+                + "\"coverUrl\":" + (v.coverUrl() == null ? "null" : json(v.coverUrl())) + ","
+                + "\"headers\":" + json(DownloadRequestHeaders.toJson(v.requestHeaders()) == null
+                        ? "" : DownloadRequestHeaders.toJson(v.requestHeaders()))
                 + "}";
         return sha256(canonical);
     }

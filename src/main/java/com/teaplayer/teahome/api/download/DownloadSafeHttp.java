@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 import org.apache.hc.client5.http.DnsResolver;
@@ -68,6 +69,28 @@ public class DownloadSafeHttp {
                 .build();
     }
 
+    /** 发送客户端提交的 Referer/Origin/User-Agent（已由 DownloadRequestHeaders 白名单校验）；默认 UA 兜底。 */
+    private static void applyHeaders(HttpGet get, Map<String, String> headers) {
+        String ua = USER_AGENT;
+        if (headers != null) {
+            for (Map.Entry<String, String> e : headers.entrySet()) {
+                if ("User-Agent".equalsIgnoreCase(e.getKey()) && e.getValue() != null && !e.getValue().isBlank()) {
+                    ua = e.getValue();
+                }
+            }
+        }
+        get.setHeader("User-Agent", ua);
+        if (headers != null) {
+            for (Map.Entry<String, String> e : headers.entrySet()) {
+                if (("Referer".equalsIgnoreCase(e.getKey()) || "Origin".equalsIgnoreCase(e.getKey()))
+                        && e.getValue() != null && !e.getValue().isBlank()) {
+                    get.setHeader(e.getKey(), e.getValue());
+                }
+            }
+        }
+        get.setHeader("Accept", "*/*");
+    }
+
     public static URI checkedUri(String url) {
         URI uri;
         try {
@@ -97,10 +120,13 @@ public class DownloadSafeHttp {
     }
 
     public String fetchText(String url, long maxBytes) {
+        return fetchText(url, maxBytes, Map.of());
+    }
+
+    public String fetchText(String url, long maxBytes, Map<String, String> headers) {
         URI uri = checkedUri(url);
         HttpGet get = new HttpGet(uri);
-        get.setHeader("User-Agent", USER_AGENT);
-        get.setHeader("Accept", "*/*");
+        applyHeaders(get, headers);
         try (CloseableHttpResponse response = http.execute(get)) {
             int status = response.getCode();
             if (status >= 300 && status < 400) {
@@ -132,10 +158,13 @@ public class DownloadSafeHttp {
 
     /** 下载到目标文件（先写 .part 再原子替换）；返回字节数。 */
     public long fetchToFile(String url, Path target, long maxBytes, String range) {
+        return fetchToFile(url, target, maxBytes, range, Map.of());
+    }
+
+    public long fetchToFile(String url, Path target, long maxBytes, String range, Map<String, String> headers) {
         URI uri = checkedUri(url);
         HttpGet get = new HttpGet(uri);
-        get.setHeader("User-Agent", USER_AGENT);
-        get.setHeader("Accept", "*/*");
+        applyHeaders(get, headers);
         if (range != null && !range.isBlank()) {
             get.setHeader("Range", range);
         }

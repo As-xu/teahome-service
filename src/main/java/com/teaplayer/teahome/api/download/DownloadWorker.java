@@ -182,7 +182,8 @@ public class DownloadWorker {
         Path output = attemptDir.resolve(outputName);
         try {
             Files.createDirectories(attemptDir);
-            HlsParser.Media media = fetchPlaylist(job);
+            Map<String, String> headers = DownloadRequestHeaders.parse(job.requestHeaders());
+            HlsParser.Media media = fetchPlaylist(job, headers);
             int maxSegments = config.intValue("download.max_segments", 20_000);
             int maxDuration = config.intValue("download.max_duration_seconds", 14_400);
             int maxSegmentsConcurrency = config.intValue("download.max_segments_concurrency", 8);
@@ -200,14 +201,14 @@ public class DownloadWorker {
             if (media.mapUrl() != null) {
                 String range = byteRange(media.mapRangeStart(), media.mapRangeLength());
                 totalBytes += http.fetchToFile(media.mapUrl(), attemptDir.resolve("init.m4s"),
-                        maxSegmentBytes, range);
+                        maxSegmentBytes, range, headers);
             }
             AtomicInteger done = new AtomicInteger();
             AtomicLong bytes = new AtomicLong(totalBytes);
             AtomicLong budget = new AtomicLong(Math.max(0L, maxFileBytes - totalBytes));
             AtomicReference<Throwable> failure = new AtomicReference<>();
             AtomicLong lastProgress = new AtomicLong(System.currentTimeMillis());
-            Map<String, byte[]> aesKeys = prepareAesKeys(attemptDir, media);
+            Map<String, byte[]> aesKeys = prepareAesKeys(attemptDir, media, headers);
             int window = Math.max(2, Math.min(maxSegmentsConcurrency, 8));
             ExecutorService segmentPool = Executors.newFixedThreadPool(window, r -> {
                 Thread t = new Thread(r, "download-seg-" + job.id().toString().substring(0, 8));
@@ -313,10 +314,10 @@ public class DownloadWorker {
         }
     }
 
-    private HlsParser.Media fetchPlaylist(JobRow job) {
+    private HlsParser.Media fetchPlaylist(JobRow job, Map<String, String> headers) {
         String url = job.playlistUrl();
         requireAllowedScheme(url);
-        String text = http.fetchText(url, MAX_PLAYLIST_BYTES);
+        String text = http.fetchText(url, MAX_PLAYLIST_BYTES, headers);
         int depth = 0;
         while (HlsParser.isMaster(text)) {
             if (++depth > 2) {
@@ -325,7 +326,7 @@ public class DownloadWorker {
             url = HlsParser.bestVariant(text, url);
             requireAllowedScheme(url);
             ensureActive(job);
-            text = http.fetchText(url, MAX_PLAYLIST_BYTES);
+            text = http.fetchText(url, MAX_PLAYLIST_BYTES, headers);
         }
         HlsParser.Media media = HlsParser.parseMedia(text, url,
                 config.intValue("download.max_segments", 20_000),
@@ -340,7 +341,7 @@ public class DownloadWorker {
         return media;
     }
 
-    private Map<String, byte[]> prepareAesKeys(Path attemptDir, HlsParser.Media media) {
+    private Map<String, byte[]> prepareAesKeys(Path attemptDir, HlsParser.Media media, Map<String, String> headers) {
         Map<String, byte[]> keys = new ConcurrentHashMap<>();
         for (HlsParser.Segment segment : media.segments()) {
             HlsParser.KeyInfo key = segment.key();
@@ -354,7 +355,7 @@ public class DownloadWorker {
             keys.computeIfAbsent(key.url(), url -> {
                 try {
                     Path keyFile = attemptDir.resolve("key-" + Integer.toHexString(url.hashCode()) + ".bin");
-                    http.fetchToFile(url, keyFile, 64, null);
+                    http.fetchToFile(url, keyFile, 64, null, headers);
                     byte[] bytes = Files.readAllBytes(keyFile);
                     if (bytes.length != 16) {
                         throw new DownloadFailure("E_DL_DECRYPT_FAILED", "AES-128 密钥长度不正确", false);
@@ -450,7 +451,8 @@ public class DownloadWorker {
         for (int attempt = 1; attempt <= MAX_SEGMENT_RETRIES; attempt++) {
             try {
                 ensureActive(job);
-                return http.fetchToFile(url, target, Math.min(maxBytes, remainingFileBudget), range);
+                return http.fetchToFile(url, target, Math.min(maxBytes, remainingFileBudget), range,
+                        DownloadRequestHeaders.parse(job.requestHeaders()));
             } catch (DownloadFailure e) {
                 last = e;
                 if (!e.retryable() || attempt == MAX_SEGMENT_RETRIES) {

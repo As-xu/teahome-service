@@ -65,7 +65,8 @@ public class DownloadRepository {
             OffsetDateTime startedAt,
             OffsetDateTime finishedAt,
             OffsetDateTime expiresAt,
-            OffsetDateTime acknowledgedAt) {
+            OffsetDateTime acknowledgedAt,
+            String requestHeaders) {
     }
 
     private static final String COLUMNS = """
@@ -76,7 +77,7 @@ public class DownloadRepository {
             file_name, output_file, file_size, duration_ms, sha256, error_code, error_message,
             retryable, retry_count, recover_count, lease_owner, lease_until, lease_epoch,
             last_progress_at, worker_id, created_at, updated_at, started_at, finished_at,
-            expires_at, acknowledged_at
+            expires_at, acknowledged_at, request_headers
             """;
 
     private static JobRow map(ResultSet rs, int rowNum) throws SQLException {
@@ -124,7 +125,8 @@ public class DownloadRepository {
                 rs.getObject("started_at", OffsetDateTime.class),
                 rs.getObject("finished_at", OffsetDateTime.class),
                 rs.getObject("expires_at", OffsetDateTime.class),
-                rs.getObject("acknowledged_at", OffsetDateTime.class));
+                rs.getObject("acknowledged_at", OffsetDateTime.class),
+                rs.getString("request_headers"));
     }
 
     public Optional<JobRow> findActiveByClient(long tokenId, String clientJobId) {
@@ -192,11 +194,11 @@ public class DownloadRepository {
                 INSERT INTO teaplayer_download_job
                     (id, token_id, client_job_id, request_hash, playlist_url, playlist_hash,
                      source_host, title, line_name, episode_name, source_id, item_id, cover_url,
-                     status, reserved_bytes, file_name)
+                     status, reserved_bytes, file_name, request_headers)
                 VALUES
                     (:id, :tokenId, :clientJobId, :requestHash, :playlistUrl, :playlistHash,
                      :sourceHost, :title, :lineName, :episodeName, :sourceId, :itemId, :coverUrl,
-                     'queued', :reservedBytes, :fileName)
+                     'queued', :reservedBytes, :fileName, :requestHeaders)
                 """)
                 .param("id", row.id())
                 .param("tokenId", row.tokenId())
@@ -213,6 +215,7 @@ public class DownloadRepository {
                 .param("coverUrl", row.coverUrl())
                 .param("reservedBytes", row.reservedBytes())
                 .param("fileName", row.fileName())
+                .param("requestHeaders", row.requestHeaders())
                 .update();
     }
 

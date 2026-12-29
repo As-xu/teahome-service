@@ -17,7 +17,8 @@ public final class DownloadDtos {
             String episodeName,
             String sourceId,
             String itemId,
-            String coverUrl) {
+            String coverUrl,
+            java.util.Map<String, String> headers) {
     }
 
     public record Progress(
